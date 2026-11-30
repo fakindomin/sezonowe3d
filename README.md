@@ -2,7 +2,12 @@
 Strona do obsługi zamówień na wydruki 3d: sklep dla klientów i panel warsztatowy (`#admin`).
 
 ## Pliki
-- `index.html` – sklep i panel admina (cały kod strony)
+- `index.html` – sklep i panel admina (HTML i style strony)
+- `js/*.js` – kod sklepu i panelu w 9 plikach wczytywanych po kolei: `config` (Supabase), `catalog` (kolekcje, produkty,
+  koszyk, na wymiar), `order` (składanie zamówienia), `data` (routing, logowanie, zamówienia w bazie), `orders`
+  (lista, pakowanie), `finance` (płatności, filamenty, statystyki), `planner` (planer stołu, półka), `admin` (ręczne
+  zamówienie, edycja, szpule), `products` (edytor produktów). To zwykłe skrypty: zmienne i funkcje są wspólne.
+  Po zmianie pliku w `js/` uruchom `npm run version:js` (dopisuje `?v=...` do linków, żeby przeglądarki wzięły nową wersję)
 - `polityka-prywatnosci.html` – polityka prywatności
 - `regulamin.html` – regulamin sklepu (sprzedawca, zamówienia, odbiór osobisty, zwroty, reklamacje)
 - `formularz-odstapienia.html` – wzór formularza odstąpienia od umowy (do druku)
@@ -11,7 +16,7 @@ Strona do obsługi zamówień na wydruki 3d: sklep dla klientów i panel warszta
 - `*.webp`, `og-image.jpg`, `favicon.svg` – zdjęcia produktów, podgląd linku, ikona
 
 ## Style (Tailwind)
-Style są budowane z klas użytych w plikach HTML. Po dopisaniu nowej klasy Tailwinda
+Style są budowane z klas użytych w plikach HTML i w `js/*.js`. Po dopisaniu nowej klasy Tailwinda
 (np. `bg-sky-500`), której wcześniej nie było w kodzie, trzeba przebudować CSS:
 
 ```
@@ -26,9 +31,10 @@ i zatwierdzić zmieniony `tailwind.css` oraz pliki HTML: polecenie dopisuje do l
 Zakładka „🏠 Dom” (w kodzie kolekcja `custom`) z modelami w wymiarach klienta: haczyki, uchwyty, doniczka, tabliczka
 (kolejne: pojemnik na rolkę papieru). Włącza się i wyłącza w panelu: Ustawienia → Dostępność Kolekcji → „Dom”.
 - `na-wymiar/model3d.js` – podgląd 3D, waga, czas druku i plik 3MF; budowany w repozytorium
-  modelowanie3d poleceniem `npm run build:lite` (plik `dist-lite/model3d.js`), nie edytować ręcznie
+  modelowanie3d, nie edytować ręcznie. Aktualizacja jedną komendą: `npm run model3d` (buduje `npm run build:lite`
+  w `../modelowanie3d` i kopiuje plik; inna ścieżka: `npm run model3d -- /ścieżka/do/modelowanie3d`)
 - `na-wymiar/*.webp` – zdjęcia na kafelki
-- cena za sztukę: `CUSTOM_PRICING` w `index.html` (zł za gram + zł za godzinę druku, cena minimalna)
+- cena za sztukę: `CUSTOM_PRICING` w `js/catalog.js` (zł za gram + zł za godzinę druku, cena minimalna)
 - pozycja zamówienia ma pole `custom` (model, wymiary, waga, czas); w panelu przy takiej pozycji
   jest przycisk „⬇ 3MF”, który zapisuje plik w wymiarach z zamówienia
 - tabliczka do roślin ma dwa kolory (tabliczka i napis, w zamówieniu „Biały, napis Zielony”); jej 3MF
@@ -44,7 +50,7 @@ a także paletę kolorów i cennik akcesoriów na wymiar.
 - nazwy produktu nie da się zmienić, dopóki aktywne zamówienia mają starą nazwę
 - Dynia, Lisek i Wiewiórka mają zablokowaną nazwę (używa ich Zestaw Jesienny); zestaw i akcesoria
   na wymiar mają tylko opis, cenę, zdjęcie i widoczność
-- gdy baza nie odpowie, sklep pokazuje katalog zapisany w kodzie (`index.html`)
+- gdy baza nie odpowie, sklep pokazuje katalog zapisany w kodzie (`js/catalog.js`)
 - „Mix kolorów” zaznaczasz w edytorze na liście kolorów produktu (gdy ma co najmniej 2 kolory); w zamówieniu
   zostaje kolor „Mix kolorów”, a planer i pakowanie rozkładają sztuki po kolei na kolory produktu
 
@@ -55,7 +61,7 @@ zapamiętuje dzień startu (w `app_state.costs.statsSince`) i od tej pory liczy 
 
 ## Zdjęcia
 Zdjęcie w banerze kolekcji (po prawej, płynnie przechodzi w kolor banera): pole `bannerImg` kolekcji w `CATALOG`
-w `index.html`, np. `baner_zima.webp` (ok. 1400 px szerokości).
+w `js/catalog.js`, np. `baner_zima.webp` (ok. 1400 px szerokości).
 Zdjęcia produktów mają 800×800 px (WebP). Edytor produktów zmniejsza je sam.
 
 ## Baza (Supabase)

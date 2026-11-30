@@ -2,7 +2,9 @@
   "name": "sezonowe3d",
   "private": true,
   "scripts": {
-    "build:css": "tailwindcss -i ./src/tailwind.input.css -o ./tailwind.css --minify && node scripts/css-version.js"
+    "build:css": "tailwindcss -i ./src/tailwind.input.css -o ./tailwind.css --minify && node scripts/css-version.js",
+    "version:js": "node scripts/js-version.js",
+    "model3d": "sh scripts/update-model3d.sh"
   },
   "devDependencies": {
     "tailwindcss": "3.4.19"
