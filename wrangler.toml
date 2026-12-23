@@ -1,0 +1,27 @@
+# Sklep sezonowe3d.pl na Cloudflare: strona (pliki statyczne) + API (worker/index.js) + D1 + R2.
+name = "sezonowe3d"
+main = "worker/index.js"
+compatibility_date = "2025-09-01"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+not_found_handling = "none"
+run_worker_first = ["/api/*", "/files/*", "/admin", "/admin/"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "sezonowe3d"
+database_id = "00000000-0000-0000-0000-000000000000" # uzupełnić po utworzeniu bazy
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "sezonowe3d-files"
+
+[triggers]
+crons = ["17 3 * * *"] # spis Paczkomatów (odświeża, gdy starszy niż 6 dni)
+
+[vars]
+ADMIN_EMAIL = "sezonowe3d@gmail.com"
+ACCESS_TEAM = "" # uzupełnić: nazwa zespołu Zero Trust
+ACCESS_AUD = ""  # uzupełnić: AUD aplikacji Access dla /admin

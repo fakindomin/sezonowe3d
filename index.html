@@ -18,7 +18,6 @@
   <meta property="og:locale" content="pl_PL">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="tailwind.css?v=75d53999c4">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -375,14 +374,10 @@
   <div id="admin-login" class="max-w-xs mx-auto px-4 pt-20 hidden">
     <div class="bg-white p-6 rounded-3xl border border-stone-200 shadow-sm text-center space-y-4">
       <div class="font-heading font-bold text-base text-stone-900">Panel Warsztatowy</div>
-      <form onsubmit="checkAdminPassword(event)" class="space-y-3">
-        <input id="admin-email-input" type="email" required autocomplete="username" placeholder="E-mail" class="w-full text-center text-xs bg-stone-50 border border-stone-300 rounded-xl px-3 py-2.5">
-        <input id="admin-pass-input" type="password" required autocomplete="current-password" placeholder="Hasło" class="w-full text-center text-xs bg-stone-50 border border-stone-300 rounded-xl px-3 py-2.5">
-        <p id="login-error" class="text-xs text-rose-600 hidden font-bold">Nieprawidłowy e-mail lub hasło!</p>
-        <button id="admin-login-btn" type="submit" class="w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 rounded-xl text-xs">
-          Zaloguj
-        </button>
-      </form>
+      <p class="text-xs text-stone-500">Logowanie kodem wysłanym na e-mail pracowni.</p>
+      <a href="/admin" class="block w-full bg-stone-900 hover:bg-stone-800 text-white font-bold py-2.5 rounded-xl text-xs">
+        Zaloguj
+      </a>
     </div>
   </div>
 
@@ -1075,12 +1070,106 @@
 
   <script>
     // ==========================================
-    // SUPABASE KONFIGURACJA
-    // (powiadomienie e-mail o zamówieniu wysyła baza: funkcja order-notify)
+    // API SKLEPU (Cloudflare Worker: baza D1, pliki R2)
+    // Mały klient z tym samym sposobem użycia co wcześniej Supabase: db.from('tabela').select()…
+    // Maile o zamówieniach wysyła API po złożeniu zamówienia. Panel chroni Cloudflare Access.
     // ==========================================
-    const SUPABASE_URL = "https://ohtlirhvjhvzefkcxqfu.supabase.co";
-    const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im9odGxpcmh2amh2emVma2N4cWZ1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0NTUxMjUsImV4cCI6MjEwNjAzMTEyNX0.3Scttq4Xrvkt_Yv_wBOMjVf8i-mHMGc2fKO1Gj2K8kE";
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    async function apiCall(path, options = {}) {
+      try {
+        const res = await fetch(path, { credentials: 'same-origin', ...options });
+        let body = null;
+        try { body = await res.json(); } catch (e) { body = null; }
+        if (!res.ok || !body) return { data: null, error: { message: body?.error?.message || `Błąd połączenia (${res.status})`, status: res.status } };
+        return { data: body.data ?? null, error: null };
+      } catch (err) {
+        return { data: null, error: { message: 'Brak połączenia z serwerem' } };
+      }
+    }
+    const postJson = (path, body) => apiCall(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+    class DbQuery {
+      constructor(table) { this.q = { table, action: 'select', columns: '*', filters: [], order: [] }; }
+      select(columns) { if (this.q.action === 'select') this.q.columns = columns || '*'; return this; }
+      insert(values) { this.q.action = 'insert'; this.q.values = values; return this; }
+      upsert(values) { this.q.action = 'upsert'; this.q.values = values; return this; }
+      update(values) { this.q.action = 'update'; this.q.values = values; return this; }
+      delete() { this.q.action = 'delete'; return this; }
+      eq(col, val) { this.q.filters.push([col, 'eq', val]); return this; }
+      in(col, vals) { this.q.filters.push([col, 'in', vals]); return this; }
+      is(col, val) { this.q.filters.push([col, 'is', val]); return this; }
+      order(col, opts = {}) { this.q.order.push([col, opts.ascending !== false]); return this; }
+      maybeSingle() { this.q.single = true; return this; }
+      then(resolve, reject) { return postJson('/api/db', this.q).then(resolve, reject); }
+    }
+
+    // Odświeżanie panelu: co 15 s sprawdzamy licznik zmian tabel (zamiast Realtime)
+    const changeWatch = { handlers: [], versions: null, appStateSeen: '', timer: null };
+    async function pollChanges() {
+      if (document.hidden || !changeWatch.handlers.length) return;
+      const { data, error } = await apiCall('/api/changes');
+      if (error || !data) return;
+      const prev = changeWatch.versions;
+      changeWatch.versions = data;
+      if (!prev) return;
+      for (const [table, cur] of Object.entries(data)) {
+        const old = prev[table];
+        if (old && old.v === cur.v) continue;
+        const hs = changeWatch.handlers.filter(h => h.table === table);
+        if (!hs.length) continue;
+        if (table === 'app_state') {
+          const { data: rows } = await db.from('app_state').select('key, value, updated_at');
+          (rows || []).filter(r => (r.updated_at || '') > changeWatch.appStateSeen).forEach(r => hs.forEach(h => h.cb({ new: r })));
+          changeWatch.appStateSeen = (rows || []).reduce((m, r) => (r.updated_at || '') > m ? r.updated_at : m, changeWatch.appStateSeen);
+          continue;
+        }
+        const inserted = cur.last_id && cur.last_id !== old?.last_id;
+        const fire = inserted ? hs.filter(h => h.event === 'INSERT') : [];
+        const rest = hs.filter(h => h.event !== 'INSERT');
+        if (!fire.length && rest.length) fire.push(rest[0]);
+        fire.forEach(h => h.cb({ new: inserted ? { id: cur.last_id } : null }));
+      }
+    }
+
+    const db = {
+      from: table => new DbQuery(table),
+      rpc: (name, params) => postJson(`/api/rpc/${name}`, params),
+      storage: {
+        from: bucket => ({
+          upload: (path, blob, opts = {}) => apiCall(`/api/files/${bucket}/${path}`, {
+            method: 'PUT', headers: { 'Content-Type': opts.contentType || blob.type }, body: blob
+          }),
+          remove: paths => postJson('/api/files-delete', { paths: paths.map(p => `${bucket}/${p}`) }),
+          list: prefix => apiCall(`/api/files-list?prefix=${encodeURIComponent(`${bucket}/${prefix}`)}`),
+          getPublicUrl: path => ({ data: { publicUrl: `/files/${bucket}/${path}` } })
+        })
+      },
+      auth: {
+        async getSession() {
+          const { data } = await apiCall('/api/me');
+          if (data?.email) {
+            changeWatch.appStateSeen = changeWatch.appStateSeen || new Date().toISOString();
+            return { data: { session: { user: { email: data.email } } } };
+          }
+          return { data: { session: null } };
+        }
+      },
+      channel() {
+        const local = [];
+        const ch = {
+          on(type, filter, cb) { local.push({ table: filter.table, event: filter.event, cb }); return ch; },
+          subscribe() {
+            changeWatch.handlers.push(...local);
+            if (!changeWatch.timer) {
+              changeWatch.timer = setInterval(pollChanges, 15000);
+              document.addEventListener('visibilitychange', () => { if (!document.hidden) pollChanges(); });
+              pollChanges();
+            }
+            return ch;
+          }
+        };
+        return ch;
+      }
+    };
 
     let cloudOrders = [];
     let currentEditingOrderId = null;
@@ -1436,7 +1525,7 @@
 
     function writeState(key, value) {
       appState[key] = value;
-      supabaseClient
+      db
         .from('app_state')
         .upsert({ key, value, updated_at: new Date().toISOString() })
         .then(({ error }) => {
@@ -1445,7 +1534,7 @@
     }
 
     async function loadAppState(keys) {
-      const { data, error } = await supabaseClient.from('app_state').select('key, value').in('key', keys);
+      const { data, error } = await db.from('app_state').select('key, value').in('key', keys);
       if (error) {
         console.error("Błąd pobierania stanu:", error.message);
         return false;
@@ -1462,7 +1551,7 @@
         if (local === null) continue;
 
         if (appState[key] === undefined) {
-          const { error } = await supabaseClient
+          const { error } = await db
             .from('app_state')
             .upsert({ key, value: local, updated_at: new Date().toISOString() });
           if (error) continue;
@@ -1735,9 +1824,9 @@
 
     async function loadCatalog() {
       const [products, settings, shipping] = await Promise.all([
-        supabaseClient.from('products').select('*').order('position'),
-        supabaseClient.from('shop_settings').select('key, value'),
-        supabaseClient.from('shop_shipping').select('enabled, price, blik_phone').maybeSingle()
+        db.from('products').select('*').order('position'),
+        db.from('shop_settings').select('key, value'),
+        db.from('shop_shipping').select('enabled, price, blik_phone').maybeSingle()
       ]);
       if (!shipping.error && shipping.data) shopShipping = { ...shipping.data, price: Number(shipping.data.price) };
       if (products.error || settings.error) {
@@ -2549,7 +2638,7 @@
     let lockerRequest = 0;
 
     // Spis miejscowości i kodów Paczkomatów do podpowiedzi (budowany co tydzień z bazy InPost, plik w Supabase Storage)
-    const LOCKER_INDEX_URL = `${SUPABASE_URL}/storage/v1/object/public/public-data/inpost/index.json`;
+    const LOCKER_INDEX_URL = '/files/public-data/inpost/index.json';
     let lockerIndex = null;          // { cities: [[nazwa, liczba, klucz]], codes: [[kod, miejscowość]] }
     let lockerIndexPromise = null;
     let suggestItems = [];
@@ -2775,7 +2864,7 @@
 
       try {
         // Numer zamówienia nadaje baza (funkcja place_order)
-        const { data: orderId, error: dbError } = await supabaseClient.rpc('place_order', {
+        const { data: orderId, error: dbError } = await db.rpc('place_order', {
           p_customer: customerName,
           p_contact: customerContact,
           p_email: customerEmail || null,
@@ -2817,7 +2906,7 @@
       const hash = window.location.hash;
       let isAuth = false;
       if (hash === "#admin") {
-        const { data } = await supabaseClient.auth.getSession();
+        const { data } = await db.auth.getSession();
         isAuth = !!data.session;
       }
 
@@ -2861,28 +2950,8 @@
     window.addEventListener("hashchange", route);
     window.addEventListener("DOMContentLoaded", route);
 
-    async function checkAdminPassword(e) {
-      e.preventDefault();
-      const email = document.getElementById("admin-email-input").value.trim();
-      const passInput = document.getElementById("admin-pass-input");
-      const btn = document.getElementById("admin-login-btn");
-      btn.disabled = true;
-
-      const { error } = await supabaseClient.auth.signInWithPassword({ email, password: passInput.value });
-      btn.disabled = false;
-      passInput.value = "";
-
-      if (error) {
-        document.getElementById("login-error").classList.remove("hidden");
-        return;
-      }
-      document.getElementById("login-error").classList.add("hidden");
-      route();
-    }
-
-    async function logoutAdmin() {
-      await supabaseClient.auth.signOut();
-      window.location.replace(window.location.pathname + window.location.search);
+    function logoutAdmin() {
+      window.location.href = '/cdn-cgi/access/logout';
     }
 
     function switchAdminTab(tabName) {
@@ -2937,7 +3006,7 @@
     }
 
     // ==========================================
-    // SUPABASE CRUD & REALTIME POWIADOMIENIE
+    // ZAMÓWIENIA I ODŚWIEŻANIE PANELU
     // ==========================================
     let isRealtimeInitialized = false;
 
@@ -2945,7 +3014,7 @@
       if (isRealtimeInitialized) return;
       isRealtimeInitialized = true;
 
-      supabaseClient
+      db
         .channel('public:orders_realtime')
         .on(
           'postgres_changes',
@@ -2978,7 +3047,7 @@
           if (!document.getElementById('admin-tab-catalog').classList.contains('hidden')) renderCatalogEditor();
         }, 400);
       };
-      supabaseClient
+      db
         .channel('public:catalog_realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, reloadCatalogSoon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_settings' }, reloadCatalogSoon)
@@ -2986,14 +3055,14 @@
         .subscribe();
 
       // Rozliczenie filamentów zmienione na drugim telefonie
-      supabaseClient
+      db
         .channel('public:filament_ledger_realtime')
         .on('postgres_changes', { event: '*', schema: 'public', table: 'filament_purchases' }, () => refreshFilamentLedgerIfVisible())
         .on('postgres_changes', { event: '*', schema: 'public', table: 'filament_payments' }, () => refreshFilamentLedgerIfVisible())
         .subscribe();
 
       // Zmiany półki, szpul i ustawień z drugiego telefonu
-      supabaseClient
+      db
         .channel('public:app_state_realtime')
         .on(
           'postgres_changes',
@@ -3042,7 +3111,7 @@
 
     async function fetchOrdersFromCloud() {
       try {
-        const { data, error } = await supabaseClient
+        const { data, error } = await db
           .from('orders')
           .select('*')
           .order('created_at', { ascending: false });
@@ -3067,7 +3136,7 @@
 
     async function updateOrderStatus(orderId, newStatus) {
       try {
-        const { error } = await supabaseClient
+        const { error } = await db
           .from('orders')
           .update({ status: newStatus })
           .eq('id', orderId);
@@ -3084,7 +3153,7 @@
     async function deleteOrderPermanently(orderId) {
       if (confirm(`Trwale usunąć zamówienie #ZAM-${orderId} z bazy danych? Tej operacji nie można cofnąć.`)) {
         try {
-          const { error } = await supabaseClient
+          const { error } = await db
             .from('orders')
             .delete()
             .eq('id', orderId);
@@ -3725,7 +3794,7 @@
       renderPaymentsView();
       updateHubStats();
 
-      const { error } = await supabaseClient
+      const { error } = await db
         .from('orders')
         .update({ paid_at: order.paid_at })
         .eq('id', orderId);
@@ -3762,8 +3831,8 @@
 
     async function fetchFilamentLedger() {
       const [purchases, payments] = await Promise.all([
-        supabaseClient.from('filament_purchases').select('*').order('bought_on', { ascending: true }).order('id', { ascending: true }),
-        supabaseClient.from('filament_payments').select('*').order('paid_on', { ascending: true }).order('id', { ascending: true })
+        db.from('filament_purchases').select('*').order('bought_on', { ascending: true }).order('id', { ascending: true }),
+        db.from('filament_payments').select('*').order('paid_on', { ascending: true }).order('id', { ascending: true })
       ]);
       if (purchases.error || payments.error) {
         alert('Błąd pobierania rozliczenia: ' + (purchases.error || payments.error).message);
@@ -3911,8 +3980,8 @@
       if (!(row.unit_price >= 0)) return alert('Wpisz cenę za szpulę.');
 
       const query = editingPurchaseId
-        ? supabaseClient.from('filament_purchases').update(row).eq('id', editingPurchaseId)
-        : supabaseClient.from('filament_purchases').insert([row]);
+        ? db.from('filament_purchases').update(row).eq('id', editingPurchaseId)
+        : db.from('filament_purchases').insert([row]);
       const { error } = await query;
       if (error) return alert('Błąd zapisu zakupu: ' + error.message);
       resetFilamentPurchaseForm();
@@ -3922,7 +3991,7 @@
     async function deleteFilamentPurchase(id) {
       const p = filamentPurchases.find(x => x.id === id);
       if (!p || !confirm(`Usunąć zakup „${p.name}” (${formatPLN(Number(p.spools) * Number(p.unit_price))})?`)) return;
-      const { error } = await supabaseClient.from('filament_purchases').delete().eq('id', id);
+      const { error } = await db.from('filament_purchases').delete().eq('id', id);
       if (error) return alert('Błąd usuwania: ' + error.message);
       if (editingPurchaseId === id) resetFilamentPurchaseForm();
       fetchFilamentLedger();
@@ -3962,8 +4031,8 @@
       if (!(row.amount > 0)) return alert('Wpisz kwotę wpłaty.');
 
       const query = editingPaymentId
-        ? supabaseClient.from('filament_payments').update(row).eq('id', editingPaymentId)
-        : supabaseClient.from('filament_payments').insert([row]);
+        ? db.from('filament_payments').update(row).eq('id', editingPaymentId)
+        : db.from('filament_payments').insert([row]);
       const { error } = await query;
       if (error) return alert('Błąd zapisu wpłaty: ' + error.message);
       resetFilamentPaymentForm();
@@ -3973,7 +4042,7 @@
     async function deleteFilamentPayment(id) {
       const p = filamentPayments.find(x => x.id === id);
       if (!p || !confirm(`Usunąć wpłatę ${formatPLN(Number(p.amount))} z ${formatDatePL(p.paid_on)}?`)) return;
-      const { error } = await supabaseClient.from('filament_payments').delete().eq('id', id);
+      const { error } = await db.from('filament_payments').delete().eq('id', id);
       if (error) return alert('Błąd usuwania: ' + error.message);
       if (editingPaymentId === id) resetFilamentPaymentForm();
       fetchFilamentLedger();
@@ -5162,7 +5231,7 @@
       const notes = document.getElementById('manual-order-notes').value.trim();
 
       try {
-        const { data: orderId, error } = await supabaseClient.rpc('place_order', {
+        const { data: orderId, error } = await db.rpc('place_order', {
           p_customer: customer,
           p_contact: "Zamówienie warsztatowe",
           p_notes: notes ? `[Ręczne] ${notes}` : "[Ręczne]",
@@ -5272,7 +5341,7 @@
       const order = cloudOrders.find(o => o.id === currentEditingOrderId);
 
       try {
-        const { error } = await supabaseClient
+        const { error } = await db
           .from('orders')
           .update({
             items: currentEditingItems,
@@ -5338,7 +5407,7 @@
     // EDYTOR PRODUKTÓW (Ustawienia → Produkty w sklepie)
     // ==========================================
     const PRODUCT_BUCKET = 'product-images';
-    const BUCKET_URL_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${PRODUCT_BUCKET}/`;
+    const BUCKET_URL_PREFIX = `/files/${PRODUCT_BUCKET}/`;
     const RESERVED_MODELS = ['Taca', 'Ogonek dyni', 'Zestaw Jesienny'];
     const BUNDLE_PART_IDS = ['dynia', 'lisek', 'wiewiorka'];   // używane przez Zestaw Jesienny: nazwa zablokowana
     let catalogEditorCollection = 'autumn';
@@ -5431,7 +5500,7 @@
       if (!(price >= 0 && price <= 1000)) return alert('Wpisz cenę wysyłki (0–1000 zł).');
       if (enabled && !/^[0-9 +]{9,16}$/.test(blik)) return alert('Wpisz numer telefonu do BLIK (9 cyfr).');
       if (blik && !/^[0-9 +]{9,16}$/.test(blik)) return alert('Numer telefonu do BLIK może mieć tylko cyfry i spacje.');
-      const { error } = await supabaseClient.from('shop_shipping')
+      const { error } = await db.from('shop_shipping')
         .update({ enabled, price, blik_phone: blik || null, updated_at: new Date().toISOString() }).eq('id', true);
       if (error) return alert('Błąd zapisu wysyłki: ' + error.message);
       await refreshCatalogAfterChange();
@@ -5451,7 +5520,7 @@
     async function toggleProductVisible(id) {
       const r = catalogRows.find(x => x.id === id);
       if (!r) return;
-      const { error } = await supabaseClient.from('products').update({ visible: !r.visible, updated_at: new Date().toISOString() }).eq('id', id);
+      const { error } = await db.from('products').update({ visible: !r.visible, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) return alert('Błąd zapisu: ' + error.message);
       await refreshCatalogAfterChange();
     }
@@ -5467,7 +5536,7 @@
       const base = Math.min(...rows.map(r => r.position));
       const updates = ordered.map((r, k) => ({ id: r.id, position: base + k })).filter(u => rows.find(r => r.id === u.id).position !== u.position);
       for (const u of updates) {
-        const { error } = await supabaseClient.from('products').update({ position: u.position }).eq('id', u.id);
+        const { error } = await db.from('products').update({ position: u.position }).eq('id', u.id);
         if (error) return alert('Błąd zmiany kolejności: ' + error.message);
       }
       await refreshCatalogAfterChange();
@@ -5476,7 +5545,7 @@
     async function removeBucketFiles(urls) {
       const paths = [...new Set(urls.map(bucketPath).filter(Boolean))];
       if (!paths.length) return;
-      const { error } = await supabaseClient.storage.from(PRODUCT_BUCKET).remove(paths);
+      const { error } = await db.storage.from(PRODUCT_BUCKET).remove(paths);
       if (error) console.error('Nie udało się usunąć zdjęć:', error.message);
     }
 
@@ -5487,10 +5556,10 @@
       let msg = `Usunąć produkt „${r.title}” ze sklepu razem ze zdjęciami?`;
       if (inOrders.length) msg += `\n\nUwaga: aktywne zamówienia mają ten produkt (${[...new Set(inOrders)].join(', ')}). Zostaną w zamówieniach, ale zniknie on z planera. Jeśli chcesz go tylko schować, użyj 👁️.`;
       if (!confirm(msg)) return;
-      const { error } = await supabaseClient.from('products').delete().eq('id', id);
+      const { error } = await db.from('products').delete().eq('id', id);
       if (error) return alert('Błąd usuwania: ' + error.message);
       // Wszystkie pliki z folderu produktu
-      const { data: files } = await supabaseClient.storage.from(PRODUCT_BUCKET).list(id, { limit: 100 });
+      const { data: files } = await db.storage.from(PRODUCT_BUCKET).list(id, { limit: 100 });
       const urls = (files || []).map(f => BUCKET_URL_PREFIX + `${id}/${f.name}`);
       await removeBucketFiles(urls.concat(rowImageUrls(r.images)));
       await refreshCatalogAfterChange();
@@ -5503,7 +5572,7 @@
         min: parseFloat(document.getElementById('pricing-min').value)
       };
       if (!Object.values(value).every(v => Number.isFinite(v) && v >= 0)) return alert('Wpisz liczby (0 lub więcej) we wszystkich polach cennika.');
-      const { error } = await supabaseClient.from('shop_settings').upsert({ key: 'pricing', value, updated_at: new Date().toISOString() });
+      const { error } = await db.from('shop_settings').upsert({ key: 'pricing', value, updated_at: new Date().toISOString() });
       if (error) return alert('Błąd zapisu cennika: ' + error.message);
       await refreshCatalogAfterChange();
       alert('Zapisano cennik produktów na wymiar.');
@@ -5527,7 +5596,7 @@
     }
 
     async function savePalette(palette) {
-      const { error } = await supabaseClient.from('shop_settings').upsert({ key: 'palette', value: palette, updated_at: new Date().toISOString() });
+      const { error } = await db.from('shop_settings').upsert({ key: 'palette', value: palette, updated_at: new Date().toISOString() });
       if (error) { alert('Błąd zapisu palety: ' + error.message); return false; }
       await refreshCatalogAfterChange();
       return true;
@@ -5937,9 +6006,9 @@
           const blob = await resizeImageFile(file, draft.squareWhite);
           const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
           const path = `${draft.id}/${Date.now()}${Math.random().toString(36).slice(2, 6)}.${ext}`;
-          const { error } = await supabaseClient.storage.from(PRODUCT_BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
+          const { error } = await db.storage.from(PRODUCT_BUCKET).upload(path, blob, { contentType: blob.type, upsert: false });
           if (error) throw error;
-          const publicUrl = supabaseClient.storage.from(PRODUCT_BUCKET).getPublicUrl(path).data.publicUrl;
+          const publicUrl = db.storage.from(PRODUCT_BUCKET).getPublicUrl(path).data.publicUrl;
           draft.uploaded.push(publicUrl);
           if (target === 'main') draft.images.main = publicUrl;
           else draft.images.byColor[target] = [...photoList(draft.images.byColor, target), publicUrl];
@@ -6027,8 +6096,8 @@
       saveBtn.disabled = true;
       saveBtn.textContent = 'Zapisuję…';
       const { error } = pe.isNew
-        ? await supabaseClient.from('products').insert(row)
-        : await supabaseClient.from('products').update(row).eq('id', row.id);
+        ? await db.from('products').insert(row)
+        : await db.from('products').update(row).eq('id', row.id);
       saveBtn.disabled = false;
       saveBtn.textContent = 'Zapisz produkt';
       if (error) return alert('Błąd zapisu produktu: ' + error.message);
