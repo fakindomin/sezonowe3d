@@ -12,7 +12,7 @@ run_worker_first = ["/api/*", "/files/*", "/admin", "/admin/"]
 [[d1_databases]]
 binding = "DB"
 database_name = "sezonowe3d"
-database_id = "00000000-0000-0000-0000-000000000000" # uzupełnić po utworzeniu bazy
+database_id = "94140e1b-2e28-4060-be2d-504b1a2cec7e"
 
 [[r2_buckets]]
 binding = "FILES"
