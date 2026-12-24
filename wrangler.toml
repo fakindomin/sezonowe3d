@@ -2,6 +2,10 @@
 name = "sezonowe3d"
 main = "worker/index.js"
 compatibility_date = "2025-09-01"
+routes = [
+  { pattern = "sezonowe3d.pl/*", zone_name = "sezonowe3d.pl" },
+  { pattern = "www.sezonowe3d.pl/*", zone_name = "sezonowe3d.pl" },
+]
 
 [assets]
 directory = "."

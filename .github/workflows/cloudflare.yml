@@ -4,7 +4,7 @@ name: Cloudflare
 
 on:
   push:
-    branches: [main, ccr-44d83c44-aqggje]
+    branches: [main]
   workflow_dispatch:
 
 concurrency: cloudflare
