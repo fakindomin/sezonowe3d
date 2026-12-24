@@ -519,6 +519,8 @@ async function route(req, env, ctx) {
   const url = new URL(req.url);
   const path = url.pathname;
 
+  if (url.hostname === 'www.sezonowe3d.pl') return Response.redirect(`https://sezonowe3d.pl${path}${url.search}`, 301);
+
   // Wejście do panelu: tę ścieżkę chroni Cloudflare Access (logowanie kodem na e-mail)
   if (path === '/admin' || path === '/admin/') return Response.redirect(`${url.origin}/#admin`, 302);
 
