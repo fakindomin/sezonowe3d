@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:locale" content="pl_PL">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="tailwind.css?v=75d53999c4">
+  <link rel="stylesheet" href="tailwind.css?v=57a8d82636">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1362,7 +1362,15 @@
         desc: 'Wymienne kwiaty drukowane w 3D do łodyg Klikwiaty. Każdy kwiat w kilku kolorach.',
         themeClass: 'from-emerald-600 to-teal-700',
         btnClass: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm',
-        products: []
+        products: [],
+        // Na całą szerokość: zdjęcia po lewej, wybór po prawej (zestaw)
+        wide: ['kw-zestaw'],
+        // Szerokie kafelki z wyborem kształtu: produkty o pasujących id zwinięte w jeden kafelek (min. 2 sztuki)
+        groups: [
+          { name: 'Ziemie', label: 'Wybierz ziemię', test: id => /^kw-ziemia/.test(id) },
+          { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id) },
+          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id) }
+        ]
       },
       easter: {
         name: 'Wiosna',
@@ -1739,6 +1747,13 @@
     }
 
     // Wiersz z bazy -> produkt w formacie sklepu
+    // Próbki kolorów zestawów Klikwiaty (taca / doniczki / kwiaty)
+    const SET_SWATCHES = {
+      Sorbet: 'conic-gradient(#f6e27a 0 120deg, #9fdcc3 0 240deg, #f2a5c0 0)',
+      Karo: 'conic-gradient(#9a9d9b 0 120deg, #232323 0 240deg, #9a55c9 0)',
+      Velvet: 'conic-gradient(#1f2f5c 0 120deg, #d8343e 0 240deg, #e3bf55 0)'
+    };
+
     function productFromRow(row) {
       const images = row.images || {};
       if (row.kind === 'bundle') {
@@ -1751,7 +1766,7 @@
       // Zdjęcia koloru: lista (kilka ujęć), a gdy brak – zdjęcie główne
       const photosOf = name => { const list = photoList(images.byColor, name); return list.length ? list : (images.main ? [images.main] : []); };
       const withPhotos = c => { const imgs = photosOf(c.name); return { ...c, imgs, img: imgs[0] || null }; };
-      const colors = (row.colors || []).map(name => withPhotos({ name, hex: paletteHex(name) }));
+      const colors = (row.colors || []).map(name => withPhotos({ name, hex: paletteHex(name), swatch: SET_SWATCHES[name] }));
       if (row.allow_mix && colors.length > 1) {
         colors.push(withPhotos({ name: MIX_COLOR, hex: colors[0].hex, swatch: mixGradient(colors.map(c => c.hex)) }));
       }
@@ -2254,7 +2269,75 @@
         return;
       }
 
-      currentConfig.products.forEach(p => grid.appendChild(createProductCard(p)));
+      const groups = currentConfig.groups || [];
+      const groupOf = p => groups.find(g => g.test(p.id));
+      const members = g => currentConfig.products.filter(p => groupOf(p) === g);
+      const done = new Set();
+      currentConfig.products.forEach(p => {
+        const g = groupOf(p);
+        if ((currentConfig.wide || []).includes(p.id)) return grid.appendChild(createWideCard(p));
+        if (!g || members(g).length < 2) return grid.appendChild(createProductCard(p));
+        if (done.has(g)) return;
+        done.add(g);
+        grid.appendChild(createGroupCard(g, members(g)));
+      });
+    }
+
+    // Produkt na całą szerokość (zestaw): galeria po lewej, opis i wybór po prawej
+    function createWideCard(p) {
+      const card = createProductCard(p);
+      const top = card.firstElementChild, photo = top.firstElementChild;
+      photo.classList.remove('aspect-square', 'mb-4', 'p-4');
+      photo.classList.add('aspect-[4/3]', 'mb-4', 'sm:mb-0');
+      card.className = card.className.replace('flex flex-col justify-between', 'col-span-full grid grid-cols-1 sm:grid-cols-2 sm:gap-6 items-center');
+      const right = document.createElement('div');
+      right.className = 'flex flex-col justify-between h-full';
+      while (top.children.length > 1) right.appendChild(top.children[1]);
+      right.appendChild(card.lastElementChild);
+      card.replaceChildren(photo, right);
+      right.prepend(Object.assign(document.createElement('span'), { className: 'text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1', textContent: 'Zestaw startowy' }));
+      return card;
+    }
+
+    // Szeroki kafelek grupy (np. Kwiaty): karta wybranego produktu + miniatury wszystkich kształtów
+    const groupSelected = {};
+    function createGroupCard(g, list) {
+      const sel = list.find(p => p.id === groupSelected[g.name]) || list[0];
+      const wrap = document.createElement('div');
+      wrap.className = 'col-span-full bg-white rounded-3xl border border-stone-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 overflow-hidden';
+      const card = createProductCard(sel);
+      card.className = card.className.replace(/\b(rounded-3xl|border border-stone-200|shadow-xs|hover:shadow-md)\b/g, '').trim() + ' sm:border-r border-stone-100';
+      const thumb = p => {
+        const c = (p.colors || []).find(x => x.name === (productSelectedState[sel.id] || {}).color) || (p.colors || [])[0] || {};
+        return c.img ? productImageTag(c.img, p.title) : p.renderVisual({});
+      };
+      const picker = document.createElement('div');
+      picker.className = 'p-5 order-first sm:order-none';
+      picker.innerHTML = `
+        <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">${escapeHtml(g.name)} · ${list.length}</span>
+        <h3 class="font-heading font-bold text-base text-stone-900 mb-3">${escapeHtml(g.label)}</h3>
+        <div class="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+          ${list.map(p => `
+            <button type="button" onclick="setGroupProduct(${jsArg(g.name)}, ${jsArg(p.id)})"
+              class="rounded-2xl border p-1.5 text-center transition ${p.id === sel.id ? 's-selected shadow-xs' : 'border-stone-200 bg-stone-50 hover:bg-stone-100'}">
+              <span class="block aspect-square rounded-xl bg-white overflow-hidden">${thumb(p)}</span>
+              <span class="block mt-1 text-[11px] font-bold text-stone-700 leading-tight">${escapeHtml(p.title)}</span>
+              <span class="block text-[10px] font-semibold text-stone-500">${Number(p.price).toFixed(2)} zł</span>
+            </button>`).join('')}
+        </div>`;
+      wrap.append(card, picker);
+      return wrap;
+    }
+    function setGroupProduct(groupName, productId) {
+      const g = (CATALOG[activeSeasonKey].groups || []).find(x => x.name === groupName);
+      const all = CATALOG[activeSeasonKey].products || [];
+      const prev = g && (all.find(p => p.id === groupSelected[groupName]) || all.find(p => g.test(p.id)));
+      groupSelected[groupName] = productId;
+      // ten sam kolor w nowym kształcie, jeśli jest dostępny
+      const color = prev && productSelectedState[prev.id] && productSelectedState[prev.id].color;
+      const next = (CATALOG[activeSeasonKey].products || []).find(p => p.id === productId);
+      if (color && next && (next.colors || []).some(c => c.name === color)) { renderProductsGrid(); return setProductColor(productId, color); }
+      renderProductsGrid();
     }
 
     // Karta produktu w sklepie (preview = podgląd w edytorze, bez klikania)
