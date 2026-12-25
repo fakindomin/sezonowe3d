@@ -5766,6 +5766,8 @@
         specSingle: specFor(row ? (row.stock_name || row.title) : ''),
         specSet: specFor(row && row.set_piece ? row.set_piece : ''),
         colors: row ? [...(row.colors || [])] : [shopPalette[0].name],
+        // własne warianty spoza palety (np. zestawy Sorbet/Karo/Velvet): zostają przy zapisie
+        extraColors: row ? (row.colors || []).filter(n => !shopPalette.some(c => c.name === n)) : [],
         allowMix: row ? !!row.allow_mix : false,
         defaultColor: row ? (row.default_color || (row.colors || [])[0]) : shopPalette[0].name,
         images: {
@@ -5891,7 +5893,7 @@
             <label class="flex items-center gap-2 text-[11px]"><input type="checkbox" ${pe.squareWhite ? 'checked' : ''} onchange="pe.squareWhite = this.checked" class="w-4 h-4"> Nowe zdjęcia: kwadrat z białym tłem (jak reszta sklepu)</label>
             ${peImageSlot('Zdjęcie główne', pe.images.main, 'main')}
             <div class="space-y-1.5">
-              ${shopPalette.map(c => {
+              ${[...pe.extraColors.map(n => ({ name: n, hex: SET_SWATCHES[n] || '#a8a29e' })), ...shopPalette].map(c => {
                 const on = pe.colors.includes(c.name);
                 return `<div class="p-1.5 rounded-xl border ${on ? 'border-stone-300 bg-white' : 'border-stone-200 bg-stone-50'}">
                   <div class="flex items-center gap-2">
@@ -5912,6 +5914,11 @@
                 ${pe.allowMix && pe.colors.length < 2 ? '<p class="text-[10px] text-amber-700 pl-6 mt-0.5">Zaznacz też co najmniej 2 kolory, z których składa się mix.</p>' : ''}
                 ${pe.allowMix ? `<div class="mt-1.5 pl-6">${peGallerySlot(MIX_COLOR)}</div>` : ''}
               </div>
+              <div class="flex items-center gap-2 pt-1">
+                <input id="pe-extra-color" type="text" maxlength="30" placeholder="Własny wariant, np. nazwa zestawu" class="flex-1 border border-stone-300 rounded-lg px-2.5 py-1.5 bg-stone-50">
+                <button type="button" onclick="peAddExtraColor()" class="px-3 py-1.5 rounded-lg border border-stone-300 bg-white font-semibold">+ Dodaj</button>
+              </div>
+              <p class="text-[10px] text-stone-500">Własny wariant to gotowe połączenie kolorów z własną nazwą i zdjęciami (np. Sorbet, Karo, Velvet). Klient wybiera go jak kolor.</p>
             </div>
           </div>`);
 
@@ -5965,7 +5972,7 @@
       };
       if (pe.kind !== 'simple') return row;
       row.stock_name = title;
-      row.colors = shopPalette.map(c => c.name).filter(n => pe.colors.includes(n));
+      row.colors = [...pe.extraColors, ...shopPalette.map(c => c.name)].filter(n => pe.colors.includes(n));
       row.default_color = row.colors.includes(pe.defaultColor) ? pe.defaultColor : (row.colors[0] || null);
       row.allow_mix = pe.allowMix && row.colors.length > 1;
       [...row.colors, ...(row.allow_mix ? [MIX_COLOR] : [])].forEach(n => {
@@ -6037,6 +6044,15 @@
     function peSetSpec(path, key, value) {
       const spec = path === 'single' ? pe.specSingle : path === 'set' ? pe.specSet : pe.variants[parseInt(path.slice(1))].spec;
       spec[key] = value.replace(',', '.');
+    }
+
+    function peAddExtraColor() {
+      const input = document.getElementById('pe-extra-color');
+      const name = (input.value || '').trim();
+      if (!name) return;
+      if (name === MIX_COLOR || shopPalette.some(c => c.name.toLowerCase() === name.toLowerCase()) || pe.extraColors.some(n => n.toLowerCase() === name.toLowerCase())) return alert('Taki kolor lub wariant już jest.');
+      pe.extraColors.push(name);
+      peToggleColor(name, true);
     }
 
     function peToggleColor(name, on) {
