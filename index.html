@@ -1369,7 +1369,8 @@
         groups: [
           { name: 'Ziemie', label: 'Wybierz ziemię', test: id => /^kw-ziemia/.test(id) },
           { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id) },
-          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id) }
+          // słonecznik i stokrotki mają własne kolory: ich wybór nie zmienia koloru pozostałych kwiatów
+          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id), own: id => /^kw-(slonecznik|stokrotka)/.test(id) }
         ]
       },
       easter: {
@@ -2300,15 +2301,19 @@
     }
 
     // Szeroki kafelek grupy (np. Kwiaty): karta wybranego produktu + miniatury wszystkich kształtów
-    const groupSelected = {};
+    const groupSelected = {}, groupColor = {};
     function createGroupCard(g, list) {
       const sel = list.find(p => p.id === groupSelected[g.name]) || list[0];
       const wrap = document.createElement('div');
       wrap.className = 'col-span-full bg-white rounded-3xl border border-stone-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 overflow-hidden';
       const card = createProductCard(sel);
       card.className = card.className.replace(/\b(rounded-3xl|border border-stone-200|shadow-xs|hover:shadow-md)\b/g, '').trim() + ' sm:border-r border-stone-100';
+      // kolor grupy = ostatni wybrany w zwykłym kwiecie; kwiaty z własnymi kolorami pokazują swój
+      const isOwn = p => !!(g.own && g.own(p.id));
+      if (!isOwn(sel) && productSelectedState[sel.id]) groupColor[g.name] = productSelectedState[sel.id].color;
       const thumb = p => {
-        const c = (p.colors || []).find(x => x.name === (productSelectedState[sel.id] || {}).color) || (p.colors || [])[0] || {};
+        const want = isOwn(p) ? (productSelectedState[p.id] || {}).color : groupColor[g.name];
+        const c = (p.colors || []).find(x => x.name === want) || (p.colors || []).find(x => x.name === p.defaultColor) || (p.colors || [])[0] || {};
         return c.img ? productImageTag(c.img, p.title) : p.renderVisual({});
       };
       const picker = document.createElement('div');
@@ -2330,13 +2335,12 @@
     }
     function setGroupProduct(groupName, productId) {
       const g = (CATALOG[activeSeasonKey].groups || []).find(x => x.name === groupName);
-      const all = CATALOG[activeSeasonKey].products || [];
-      const prev = g && (all.find(p => p.id === groupSelected[groupName]) || all.find(p => g.test(p.id)));
       groupSelected[groupName] = productId;
-      // ten sam kolor w nowym kształcie, jeśli jest dostępny
-      const color = prev && productSelectedState[prev.id] && productSelectedState[prev.id].color;
+      // zwykły kwiat dostaje kolor grupy (jeśli go ma); słonecznik i stokrotki zostają przy swoim
+      const color = groupColor[groupName];
       const next = (CATALOG[activeSeasonKey].products || []).find(p => p.id === productId);
-      if (color && next && (next.colors || []).some(c => c.name === color)) { renderProductsGrid(); return setProductColor(productId, color); }
+      const own = g && g.own && g.own(productId);
+      if (!own && color && next && (next.colors || []).some(c => c.name === color)) return setProductColor(productId, color);
       renderProductsGrid();
     }
 
