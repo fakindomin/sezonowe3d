@@ -17,7 +17,7 @@
   <meta property="og:image:height" content="630">
   <meta property="og:locale" content="pl_PL">
   <meta name="twitter:card" content="summary_large_image">
-  <link rel="stylesheet" href="tailwind.css?v=57a8d82636">
+  <link rel="stylesheet" href="tailwind.css?v=ed6747d629">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -2316,20 +2316,29 @@
         const c = (p.colors || []).find(x => x.name === want) || (p.colors || []).find(x => x.name === p.defaultColor) || (p.colors || [])[0] || {};
         return c.img ? productImageTag(c.img, p.title) : p.renderVisual({});
       };
+      const thumbs = (cols, small) => `
+        <div class="grid ${cols} gap-2">
+          ${list.map(p => `
+            <button type="button" onclick="setGroupProduct(${jsArg(g.name)}, ${jsArg(p.id)})"
+              class="rounded-2xl border ${small ? 'p-1' : 'p-1.5'} text-center transition ${p.id === sel.id ? 's-selected shadow-xs' : 'border-stone-200 bg-stone-50 hover:bg-stone-100'}">
+              <span class="block aspect-square rounded-xl bg-white overflow-hidden">${thumb(p)}</span>
+              <span class="block mt-1 ${small ? 'text-[10px]' : 'text-[11px]'} font-bold text-stone-700 leading-tight">${escapeHtml(p.title)}</span>
+              ${small ? '' : `<span class="block text-[10px] font-semibold text-stone-500">${Number(p.price).toFixed(2)} zł</span>`}
+            </button>`).join('')}
+        </div>`;
+      // komputer: miniatury w prawej kolumnie
       const picker = document.createElement('div');
-      picker.className = 'p-5 order-first sm:order-none';
+      picker.className = 'p-5 hidden sm:block';
       picker.innerHTML = `
         <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">${escapeHtml(g.name)} · ${list.length}</span>
         <h3 class="font-heading font-bold text-base text-stone-900 mb-3">${escapeHtml(g.label)}</h3>
-        <div class="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-          ${list.map(p => `
-            <button type="button" onclick="setGroupProduct(${jsArg(g.name)}, ${jsArg(p.id)})"
-              class="rounded-2xl border p-1.5 text-center transition ${p.id === sel.id ? 's-selected shadow-xs' : 'border-stone-200 bg-stone-50 hover:bg-stone-100'}">
-              <span class="block aspect-square rounded-xl bg-white overflow-hidden">${thumb(p)}</span>
-              <span class="block mt-1 text-[11px] font-bold text-stone-700 leading-tight">${escapeHtml(p.title)}</span>
-              <span class="block text-[10px] font-semibold text-stone-500">${Number(p.price).toFixed(2)} zł</span>
-            </button>`).join('')}
-        </div>`;
+        ${thumbs('grid-cols-3 lg:grid-cols-4', false)}`;
+      // telefon: duże zdjęcie, pod nim miniatury, niżej nazwa, kolory i koszyk
+      const mobile = document.createElement('div');
+      mobile.className = 'sm:hidden mb-4';
+      mobile.innerHTML = `<span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-2">${escapeHtml(g.label)}</span>${thumbs('grid-cols-4', true)}`;
+      const photo = card.firstElementChild.firstElementChild;
+      photo.after(mobile);
       wrap.append(card, picker);
       return wrap;
     }
