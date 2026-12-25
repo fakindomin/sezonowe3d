@@ -60,6 +60,13 @@
       --s-eyebrow: #fecaca; --s-sub: rgba(254, 226, 226, 0.9);
       --s-page: #f4f6f7; --s-bar: #0b2a1f; --s-bar-accent: #fca5a5;
     }
+    [data-season="klikwiaty"] {
+      --s-from: #f08a24; --s-to: #3f7d4e;
+      --s-accent: #2f6b3f; --s-accent-hover: #24573a;
+      --s-soft: #f1f8f2; --s-soft-border: #b9dcc2; --s-ink: #1f4a2c;
+      --s-eyebrow: #fde3c4; --s-sub: rgba(241, 248, 242, 0.92);
+      --s-page: #f6f8f4; --s-bar: #173322; --s-bar-accent: #f8b26a;
+    }
     [data-season="custom"] {
       --s-from: #44403c; --s-to: #1c1917;
       --s-accent: #292524; --s-accent-hover: #1c1917;
@@ -122,7 +129,7 @@
       document.documentElement.classList.add('shop-loading');
       try {
         var last = localStorage.getItem('sezonowe3d_season');
-        if (/^(easter|summer|autumn|christmas|custom)$/.test(last || '')) document.documentElement.dataset.season = last;
+        if (/^(easter|summer|autumn|christmas|klikwiaty|custom)$/.test(last || '')) document.documentElement.dataset.season = last;
       } catch (e) { /* brak dostępu do pamięci przeglądarki */ }
     })();
   </script>
@@ -1202,7 +1209,7 @@
     }
 
     // Kolejność kolekcji w sklepie i ustawieniach (klucze bez zmian, żeby zachować zapisane ustawienia)
-    const SEASON_ORDER = ['easter', 'summer', 'autumn', 'christmas', 'custom'];
+    const SEASON_ORDER = ['easter', 'summer', 'autumn', 'christmas', 'klikwiaty', 'custom'];
 
     const CATALOG = {
       autumn: {
@@ -1345,6 +1352,16 @@
         desc: 'Letnie dekoracje już wkrótce.',
         themeClass: 'from-sky-500 to-cyan-700',
         btnClass: 'bg-gradient-to-r from-sky-600 to-cyan-600 hover:from-sky-700 hover:to-cyan-700 text-white shadow-sm',
+        products: []
+      },
+      // Klikwiaty: wymienne kwiaty do magnetycznych doniczek; produkty tylko z bazy (Ustawienia → Produkty w sklepie)
+      klikwiaty: {
+        name: 'Klikwiaty',
+        icon: '🌸',
+        title: 'Klikwiaty 🌸',
+        desc: 'Wymienne kwiaty drukowane w 3D do łodyg Klikwiaty. Każdy kwiat w kilku kolorach.',
+        themeClass: 'from-emerald-600 to-teal-700',
+        btnClass: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-sm',
         products: []
       },
       easter: {
@@ -1498,7 +1515,7 @@
     // WSPÓLNY STAN W CHMURZE (tabela app_state)
     // ==========================================
     const APP_STATE_DEFAULTS = {
-      seasons: { easter: false, summer: false, autumn: false, christmas: true, custom: false },
+      seasons: { easter: false, summer: false, autumn: false, christmas: true, klikwiaty: true, custom: false },
       specs: DEFAULT_SPECS,
       costs: DEFAULT_COSTS,
       spools: DEFAULT_SPOOLS,
