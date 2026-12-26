@@ -1369,8 +1369,8 @@
         groups: [
           { name: 'Ziemie', label: 'Wybierz ziemię', test: id => /^kw-ziemia/.test(id) },
           { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id) },
-          // słonecznik i stokrotki mają własne kolory: ich wybór nie zmienia koloru pozostałych kwiatów
-          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id), own: id => /^kw-(slonecznik|stokrotka)/.test(id) }
+          // miniatury pokazują tylko kwiaty dostępne w wybranym kolorze (np. słonecznik tylko przy żółtym)
+          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id), byColor: true }
         ]
       },
       easter: {
@@ -2308,11 +2308,11 @@
       wrap.className = 'col-span-full bg-white rounded-3xl border border-stone-200 shadow-xs grid grid-cols-1 sm:grid-cols-2 overflow-hidden';
       const card = createProductCard(sel);
       card.className = card.className.replace(/\b(rounded-3xl|border border-stone-200|shadow-xs|hover:shadow-md)\b/g, '').trim() + ' sm:border-r border-stone-100';
-      // kolor grupy = ostatni wybrany w zwykłym kwiecie; kwiaty z własnymi kolorami pokazują swój
-      const isOwn = p => !!(g.own && g.own(p.id));
-      if (!isOwn(sel) && productSelectedState[sel.id]) groupColor[g.name] = productSelectedState[sel.id].color;
+      // kolor grupy = kolor wybrany w aktualnym kwiecie; przy byColor lista tylko kwiatów w tym kolorze
+      if (productSelectedState[sel.id]) groupColor[g.name] = productSelectedState[sel.id].color;
+      if (g.byColor) list = list.filter(p => p === sel || (p.colors || []).some(c => c.name === groupColor[g.name]));
       const thumb = p => {
-        const want = isOwn(p) ? (productSelectedState[p.id] || {}).color : groupColor[g.name];
+        const want = groupColor[g.name];
         const c = (p.colors || []).find(x => x.name === want) || (p.colors || []).find(x => x.name === p.defaultColor) || (p.colors || [])[0] || {};
         return c.img ? productImageTag(c.img, p.title) : p.renderVisual({});
       };
@@ -2348,8 +2348,7 @@
       // zwykły kwiat dostaje kolor grupy (jeśli go ma); słonecznik i stokrotki zostają przy swoim
       const color = groupColor[groupName];
       const next = (CATALOG[activeSeasonKey].products || []).find(p => p.id === productId);
-      const own = g && g.own && g.own(productId);
-      if (!own && color && next && (next.colors || []).some(c => c.name === color)) return setProductColor(productId, color);
+      if (color && next && (next.colors || []).some(c => c.name === color)) return setProductColor(productId, color);
       renderProductsGrid();
     }
 
