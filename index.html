@@ -2320,8 +2320,10 @@
         const c = (p.colors || []).find(x => x.name === want) || (p.colors || []).find(x => x.name === p.defaultColor) || (p.colors || [])[0] || {};
         return c.img ? productImageTag(c.img, p.title) : p.renderVisual({});
       };
+      // mniej miniatur niż kolumn (np. doniczki): rozciągnij je na całą szerokość kafelka
+      const fit = list.length < 4 ? ` style="grid-template-columns:repeat(${list.length},minmax(0,1fr))"` : '';
       const thumbs = (cols, small) => `
-        <div class="grid ${cols} gap-2">
+        <div class="grid ${cols} gap-2"${fit}>
           ${list.map(p => `
             <button type="button" onclick="setGroupProduct(${jsArg(g.name)}, ${jsArg(p.id)})"
               class="rounded-2xl border ${small ? 'p-1' : 'p-1.5'} text-center transition ${p.id === sel.id ? 's-selected shadow-xs' : 'border-stone-200 bg-stone-50 hover:bg-stone-100'}">
