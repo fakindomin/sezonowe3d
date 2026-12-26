@@ -1368,9 +1368,11 @@
         // Szerokie kafelki z wyborem kształtu: produkty o pasujących id zwinięte w jeden kafelek (min. 2 sztuki)
         groups: [
           { name: 'Ziemie', label: 'Wybierz ziemię', test: id => /^kw-ziemia/.test(id) },
-          { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id) },
+          // doniczki, łodygi i kwiaty w tym samym układzie: duże zdjęcie + miniatury; miniatury tylko w wybranym kolorze
+          { name: 'Doniczki', label: 'Wybierz doniczkę', test: id => /^kw-doniczka/.test(id), byColor: true },
+          { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id), byColor: true },
           // miniatury pokazują tylko kwiaty dostępne w wybranym kolorze (np. słonecznik tylko przy żółtym)
-          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw)/.test(id), byColor: true }
+          { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw|doniczka|lodyga|ziemia)/.test(id), byColor: true }
         ]
       },
       easter: {
@@ -2309,8 +2311,8 @@
       const card = createProductCard(sel);
       card.className = card.className.replace(/\b(rounded-3xl|border border-stone-200|shadow-xs|hover:shadow-md)\b/g, '').trim() + ' sm:border-r border-stone-100';
       // kolor grupy = kolor wybrany w aktualnym kwiecie; przy byColor lista tylko kwiatów w tym kolorze
-      if (productSelectedState[sel.id]) groupColor[g.name] = productSelectedState[sel.id].color;
-      if (g.byColor) list = list.filter(p => p === sel || (p.colors || []).some(c => c.name === groupColor[g.name]));
+      if (productSelectedState[sel.id] && (sel.colors || []).length) groupColor[g.name] = productSelectedState[sel.id].color;
+      if (g.byColor && groupColor[g.name]) list = list.filter(p => p === sel || (p.colors || []).some(c => c.name === groupColor[g.name]));
       const thumb = p => {
         const want = groupColor[g.name];
         const c = (p.colors || []).find(x => x.name === want) || (p.colors || []).find(x => x.name === p.defaultColor) || (p.colors || [])[0] || {};
