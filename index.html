@@ -2333,12 +2333,12 @@
         <span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-1">${escapeHtml(g.name)} · ${list.length}</span>
         <h3 class="font-heading font-bold text-base text-stone-900 mb-3">${escapeHtml(g.label)}</h3>
         ${thumbs('grid-cols-3 lg:grid-cols-4', false)}`;
-      // telefon: duże zdjęcie, pod nim miniatury, niżej nazwa, kolory i koszyk
+      // telefon: najpierw miniatury (wybór kwiatu), pod nimi duże zdjęcie, niżej nazwa, kolory i koszyk
       const mobile = document.createElement('div');
       mobile.className = 'sm:hidden mb-4';
       mobile.innerHTML = `<span class="text-[11px] font-bold uppercase tracking-wider text-stone-400 block mb-2">${escapeHtml(g.label)}</span>${thumbs('grid-cols-4', true)}`;
       const photo = card.firstElementChild.firstElementChild;
-      photo.after(mobile);
+      photo.before(mobile);
       wrap.append(card, picker);
       return wrap;
     }
