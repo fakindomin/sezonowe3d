@@ -1369,7 +1369,7 @@
         groups: [
           { name: 'Ziemie', label: 'Wybierz ziemię', test: id => /^kw-ziemia/.test(id) },
           // doniczki, łodygi i kwiaty w tym samym układzie: duże zdjęcie + miniatury; miniatury tylko w wybranym kolorze
-          { name: 'Doniczki', label: 'Wybierz doniczkę', test: id => /^kw-doniczka/.test(id), byColor: true },
+          { name: 'Doniczki', label: 'Wybierz doniczkę', test: id => /^kw-doniczka/.test(id) },
           { name: 'Łodygi', label: 'Wybierz łodygę', test: id => /^kw-lodyga/.test(id), byColor: true },
           // miniatury pokazują tylko kwiaty dostępne w wybranym kolorze (np. słonecznik tylko przy żółtym)
           { name: 'Kwiaty', label: 'Wybierz kwiat', test: id => /^kw-(?!zestaw|doniczka|lodyga|ziemia)/.test(id), byColor: true }
